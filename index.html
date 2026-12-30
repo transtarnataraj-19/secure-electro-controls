@@ -33,7 +33,7 @@
     
     .card h3 { font-size: 13px; margin: 6px 0; color: #1a237e; min-height: 35px; line-height: 1.3; font-weight: 600; }
     .card .category-tag { font-size: 10px; color: #555; background: #e8eaf6; padding: 3px 8px; border-radius: 4px; width: fit-content; margin-bottom: 6px; font-weight: 500; }
-    .price-tag { font-size: 13px; font-weight: 600; color: #d32f2f; margin: 4px 0 8px; font-style: italic; }
+    .price-tag { font-size: 14px; font-weight: 700; color: #2e7d32; margin: 4px 0 8px; }
     
     .btn { background: #1976d2; color: white; border: none; padding: 9px 10px; border-radius: 6px; cursor: pointer; width: 100%; font-size: 13px; font-weight: 600; transition: 0.2s; }
     .btn:hover { background: #115293; }
@@ -48,9 +48,13 @@
     .modal-body { padding: 15px 20px; flex: 1; overflow-y: auto; }
     .modal-footer { padding: 15px 20px; background: #f9f9f9; border-top: 1px solid #eee; }
 
-    .cart-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; font-size: 13px; }
+    .cart-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; font-size: 13px; gap: 10px; }
     .qty-controls { display: flex; align-items: center; gap: 6px; }
     .qty-btn { background: #e0e0e0; border: none; width: 26px; height: 26px; border-radius: 4px; font-weight: bold; cursor: pointer; }
+
+    .cart-summary { background: #f1f5f9; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; }
+    .cart-summary-row { display: flex; justify-content: space-between; margin: 4px 0; color: #444; }
+    .cart-summary-total { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd5e1; font-size: 14px; font-weight: 700; color: #2e7d32; }
 
     /* Secret Password Modal */
     .admin-password-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: none; justify-content: center; align-items: center; z-index: 3000; }
@@ -128,6 +132,7 @@
         <p style="color:#777; text-align:center; margin-top:40px;">No items selected yet.</p>
       </div>
       <div class="modal-footer" id="cartModalFooter" style="display:none;">
+        <div class="cart-summary" id="cartSummaryBox"></div>
         <div style="margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px;">
           <input type="text" id="custName" placeholder="Customer Name *" style="padding: 9px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; outline: none;" required>
           <input type="text" id="custPhone" placeholder="Mobile Number (e.g. 919876543210) *" style="padding: 9px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; outline: none;" required>
@@ -188,6 +193,18 @@
     let footerClicks = 0;
     let footerTimer = null;
 
+    function formatINR(amount) {
+      const num = Number(amount) || 0;
+      return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatPriceLabel(price) {
+      const num = Number(price);
+      if (!price && price !== 0) return "Price on Request";
+      if (Number.isNaN(num) || num <= 0) return "Price on Request";
+      return Number.isInteger(num) ? `₹${num.toLocaleString("en-IN")}` : formatINR(num);
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       fetch('./products.json?v=' + Date.now(), { cache: 'no-store' })
         .then(res => {
@@ -207,7 +224,6 @@
         });
       updateBadge();
 
-      // Open Admin password modal automatically when opened via ?admin=true
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get('admin') === 'true') {
         const pwdModal = document.getElementById('pwdModal');
@@ -215,7 +231,6 @@
         setTimeout(() => document.getElementById('adminPasswordInput').focus(), 100);
       }
 
-      // Allow pressing Enter to submit admin password
       document.getElementById('adminPasswordInput').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') verifyAdminPassword();
       });
@@ -283,7 +298,7 @@
               <img src="${imgSrc}" alt="${prod.name}" onerror="this.src='${defaultPlaceholder}'">
             </div>
             <h3>${prod.name}</h3>
-            <div class="price-tag">Price on Request</div>
+            <div class="price-tag">${formatPriceLabel(prod.price)}</div>
             <button class="btn" onclick="addToCart(${prod.id})">+ Add to List</button>
           </div>
         `;
@@ -305,7 +320,7 @@
       if (cart[id]) {
         cart[id].qty += 1;
       } else {
-        cart[id] = { id: item.id, name: item.name, price: item.price || 0, qty: 1 };
+        cart[id] = { id: item.id, name: item.name, price: Number(item.price) || 0, qty: 1 };
       }
       updateBadge();
       if (document.getElementById('cartModal').classList.contains('open')) {
@@ -355,6 +370,7 @@
     function renderCartContent() {
       const body = document.getElementById('cartModalItems');
       const footer = document.getElementById('cartModalFooter');
+      const summaryBox = document.getElementById('cartSummaryBox');
       const keys = Object.keys(cart);
 
       if (keys.length === 0) {
@@ -364,13 +380,19 @@
       }
 
       let html = '';
+      let subtotal = 0;
+
       keys.forEach(k => {
-        let item = cart[k];
+        const item = cart[k];
+        const rate = Number(item.price) || 0;
+        const lineTotal = rate * item.qty;
+        subtotal += lineTotal;
+
         html += `
           <div class="cart-item">
             <div>
               <div style="font-weight:600; color:#1a237e;">${item.name}</div>
-              <div style="font-size:12px; color:#666; margin-top:3px;">Quantity: ${item.qty}</div>
+              <div style="font-size:12px; color:#666; margin-top:3px;">${formatPriceLabel(rate)} × ${item.qty} = <b>${formatINR(lineTotal)}</b></div>
             </div>
             <div class="qty-controls">
               <button class="qty-btn" onclick="updateQty(${item.id}, -1)">-</button>
@@ -381,11 +403,21 @@
         `;
       });
 
+      const cgst = subtotal * 0.09;
+      const sgst = subtotal * 0.09;
+      const grandTotal = subtotal + cgst + sgst;
+
+      summaryBox.innerHTML = `
+        <div class="cart-summary-row"><span>Subtotal (Excl. GST)</span><span>${formatINR(subtotal)}</span></div>
+        <div class="cart-summary-row"><span>CGST (9%)</span><span>${formatINR(cgst)}</span></div>
+        <div class="cart-summary-row"><span>SGST (9%)</span><span>${formatINR(sgst)}</span></div>
+        <div class="cart-summary-total"><span>Grand Total</span><span>${formatINR(grandTotal)}</span></div>
+      `;
+
       body.innerHTML = html;
       footer.style.display = 'block';
     }
 
-    // Customer requirement submission
     async function submitOrderToCloudBin() {
       const name = document.getElementById('custName').value.trim();
       const phone = document.getElementById('custPhone').value.trim();
@@ -401,9 +433,9 @@
       let itemsDetails = [];
 
       Object.keys(cart).forEach(k => {
-        let item = cart[k];
-        let itemRate = item.price || 0;
-        let itemTotalWithoutTax = itemRate * item.qty;
+        const item = cart[k];
+        const itemRate = Number(item.price) || 0;
+        const itemTotalWithoutTax = itemRate * item.qty;
         basicSubtotal += itemTotalWithoutTax;
 
         orderItems.push({
@@ -413,14 +445,13 @@
           total: itemTotalWithoutTax
         });
 
-        itemsDetails.push(`${item.name} (Qty: ${item.qty})`);
+        itemsDetails.push(`${item.name} (Qty: ${item.qty}, ₹${itemTotalWithoutTax.toFixed(2)})`);
       });
 
-      let cgst = basicSubtotal * 0.09;
-      let sgst = basicSubtotal * 0.09;
-      let grandTotal = basicSubtotal + cgst + sgst;
-
-      let itemsStr = itemsDetails.join(", ");
+      const cgst = basicSubtotal * 0.09;
+      const sgst = basicSubtotal * 0.09;
+      const grandTotal = basicSubtotal + cgst + sgst;
+      const itemsStr = itemsDetails.join(", ");
 
       const newOrder = {
         id: Date.now(),
@@ -469,11 +500,15 @@
 
       orderItems.forEach((item, index) => {
         msg += `${index + 1}. ${item.name}\n`;
-        msg += `   Qty: ${item.qty}\n`;
+        msg += `   ${item.qty} × ₹${item.rate.toFixed(2)} = ₹${item.total.toFixed(2)}\n`;
         msg += "-----------------------------------\n";
       });
 
-      msg += "Please send the quotation including price and GST details.\n\n";
+      msg += `Subtotal (Excl. GST): ₹${basicSubtotal.toFixed(2)}\n`;
+      msg += `CGST (9%): ₹${cgst.toFixed(2)}\n`;
+      msg += `SGST (9%): ₹${sgst.toFixed(2)}\n`;
+      msg += `💰 *Approx. Grand Total:* ₹${grandTotal.toFixed(2)}\n\n`;
+      msg += "Please confirm final quotation including price and GST details.\n\n";
 
       const baseUrl = window.location.origin + window.location.pathname;
       const adminLoginLink = `${baseUrl}?admin=true`;
@@ -510,7 +545,7 @@
           let itemsHtml = '';
           if (order.itemsList && Array.isArray(order.itemsList)) {
             order.itemsList.forEach((it, idx) => {
-              itemsHtml += `<div style="font-size:13px; color:#444;">• ${idx + 1}. ${it.name} (${it.qty} x ₹${it.rate} = ₹${it.total})</div>`;
+              itemsHtml += `<div style="font-size:13px; color:#444;">• ${idx + 1}. ${it.name} (${it.qty} × ₹${it.rate} = ₹${it.total})</div>`;
             });
           } else {
             itemsHtml = `<div style="font-size:13px; color:#444;">• ${order.items || 'Items list'}</div>`;
@@ -578,7 +613,6 @@
       }
     }
 
-    // Admin returns Quotation
     function sendQuotationToCustomer(orderId) {
       const orders = window.currentOrdersList || [];
       const order = orders.find(o => Number(o.id) === Number(orderId));
