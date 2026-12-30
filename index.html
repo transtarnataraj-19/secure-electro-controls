@@ -171,7 +171,6 @@
     <img class="img-zoom-content" id="zoomedImage" src="" alt="Zoom">
   </div>
 
-  
   <footer>
     <p onclick="handleFooterTripleClick()">
       © Secure Electro Controls<br>
@@ -204,6 +203,19 @@
           document.getElementById('productGrid').innerHTML = '<p style="grid-column: 1/-1; text-align:center; color:red;">Failed to load products.json.</p>';
         });
       updateBadge();
+
+      // Open Admin password modal automatically when opened via ?admin=true
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('admin') === 'true') {
+        const pwdModal = document.getElementById('pwdModal');
+        pwdModal.classList.add('open');
+        setTimeout(() => document.getElementById('adminPasswordInput').focus(), 100);
+      }
+
+      // Allow pressing Enter to submit admin password
+      document.getElementById('adminPasswordInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') verifyAdminPassword();
+      });
     });
 
     function handleFooterTripleClick() {
@@ -214,11 +226,12 @@
         clearTimeout(footerTimer);
         footerClicks = 0;
         document.getElementById('pwdModal').classList.add('open');
+        setTimeout(() => document.getElementById('adminPasswordInput').focus(), 100);
       }
     }
 
     function handlePwdOverlay(e) {
-      if(e.target.id === 'pwdModal') {
+      if (e.target.id === 'pwdModal') {
         document.getElementById('pwdModal').classList.remove('open');
         document.getElementById('adminPasswordInput').value = '';
       }
@@ -226,7 +239,7 @@
 
     function verifyAdminPassword() {
       const pwd = document.getElementById('adminPasswordInput').value.trim();
-      if(pwd === 'sec1994') {
+      if (pwd === 'sec1994') {
         document.getElementById('pwdModal').classList.remove('open');
         document.getElementById('adminPasswordInput').value = '';
         document.getElementById('ordersModal').classList.add('open');
@@ -253,7 +266,7 @@
         return matchesSearch && matchesCat;
       });
 
-      if(filtered.length === 0) {
+      if (filtered.length === 0) {
         grid.innerHTML = '<p style="grid-column: 1/-1; text-align:center; color:#777; padding:30px;">No matching items found.</p>';
         return;
       }
@@ -285,23 +298,23 @@
 
     function addToCart(id) {
       const item = products.find(p => p.id === id);
-      if(!item) return;
-      if(cart[id]) {
+      if (!item) return;
+      if (cart[id]) {
         cart[id].qty += 1;
       } else {
         cart[id] = { id: item.id, name: item.name, price: item.price || 0, qty: 1 };
       }
       updateBadge();
-      if(document.getElementById('cartModal').classList.contains('open')) {
+      if (document.getElementById('cartModal').classList.contains('open')) {
         renderCartContent();
       }
       showToast(`Added: ${item.name}`);
     }
 
     function updateQty(id, change) {
-      if(cart[id]) {
+      if (cart[id]) {
         cart[id].qty += change;
-        if(cart[id].qty <= 0) delete cart[id];
+        if (cart[id].qty <= 0) delete cart[id];
       }
       updateBadge();
       renderCartContent();
@@ -316,7 +329,7 @@
     function toggleCartModal() {
       const modal = document.getElementById('cartModal');
       modal.classList.toggle('open');
-      if(modal.classList.contains('open')) {
+      if (modal.classList.contains('open')) {
         renderCartContent();
       }
     }
@@ -327,13 +340,13 @@
     }
 
     function closeOrdersModalOnOutsideClick(e) {
-      if(e.target.id === 'ordersModal') {
+      if (e.target.id === 'ordersModal') {
         toggleOrdersModal();
       }
     }
 
     function handleOverlayClick(e) {
-      if(e.target.id === 'cartModal') toggleCartModal();
+      if (e.target.id === 'cartModal') toggleCartModal();
     }
 
     function renderCartContent() {
@@ -341,7 +354,7 @@
       const footer = document.getElementById('cartModalFooter');
       const keys = Object.keys(cart);
 
-      if(keys.length === 0) {
+      if (keys.length === 0) {
         body.innerHTML = '<p style="color:#777; text-align:center; margin-top:40px;">No items selected yet.</p>';
         footer.style.display = 'none';
         return;
@@ -375,7 +388,7 @@
       const phone = document.getElementById('custPhone').value.trim();
       const address = document.getElementById('custAddress').value.trim();
 
-      if(!name || !phone || !address) {
+      if (!name || !phone || !address) {
         alert("Please fill in your Name, Mobile Number, and Location/Note!");
         return;
       }
@@ -401,208 +414,4 @@
       });
 
       let cgst = basicSubtotal * 0.09;
-      let sgst = basicSubtotal * 0.09;
-      let grandTotal = basicSubtotal + cgst + sgst;
-
-      let itemsStr = itemsDetails.join(", ");
-
-      const newOrder = {
-        id: Date.now(),
-        time: new Date().toLocaleString(),
-        name: name,
-        phone: phone,
-        address: address,
-        itemsList: orderItems,
-        items: itemsStr,
-        basicTotal: basicSubtotal.toFixed(2),
-        cgst: cgst.toFixed(2),
-        sgst: sgst.toFixed(2),
-        grandTotal: grandTotal.toFixed(2)
-      };
-
-      try {
-        const getRes = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`, {
-          headers: { 'X-Master-Key': MASTER_KEY }
-        });
-        const getData = await getRes.json();
-        let existingOrders = getData.record || [];
-        if (!Array.isArray(existingOrders)) existingOrders = [];
-
-        existingOrders.unshift(newOrder);
-
-        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Master-Key': MASTER_KEY
-          },
-          body: JSON.stringify(existingOrders)
-        });
-      } catch (err) {
-        console.error('Cloud Sync Error:', err);
-      }
-
-      let msg = "📋 *NEW REQUIREMENT INQUIRY*\n";
-      msg += "🏢 *Secure Electro Controls*\n";
-      msg += "-----------------------------------\n";
-      msg += "👤 *Customer Name:* " + name + "\n";
-      msg += "📞 *Mobile Number:* " + phone + "\n";
-      msg += "📍 *Location / Note:* " + address + "\n";
-      msg += "-----------------------------------\n";
-      msg += "*Required Items List:*\n\n";
-
-      orderItems.forEach((item, index) => {
-        msg += `${index + 1}. ${item.name}\n`;
-        msg += `   Qty: ${item.qty}\n`;
-        msg += "-----------------------------------\n";
-      });
-
-      msg += "Please send the quotation including price and GST details.";
-
-      const shopPhone = "917892369689";
-      const url = "https://wa.me/" + shopPhone + "?text=" + encodeURIComponent(msg);
-      window.open(url, '_blank');
-
-      cart = {};
-      updateBadge();
-      toggleCartModal();
-      showToast("Requirement Sent to Shop!");
-    }
-
-    async function fetchCloudOrders() {
-      const body = document.getElementById('ordersListBody');
-      body.innerHTML = '<p style="text-align:center; color:#777; margin-top:40px;">Fetching live orders from Cloud...</p>';
-
-      try {
-        const res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`, {
-          headers: { 'X-Master-Key': MASTER_KEY }
-        });
-        const data = await res.json();
-        const orders = data.record || [];
-
-        if (orders.length === 0) {
-          body.innerHTML = '<p style="text-align:center; color:#777; margin-top:50px;">No orders found in cloud database.</p>';
-          return;
-        }
-
-        let html = '';
-        orders.forEach((order) => {
-          let itemsHtml = '';
-          if (order.itemsList && Array.isArray(order.itemsList)) {
-            order.itemsList.forEach((it, idx) => {
-              itemsHtml += `<div style="font-size:13px; color:#444;">• ${idx + 1}. ${it.name} (${it.qty} x ₹${it.rate} = ₹${it.total})</div>`;
-            });
-          } else {
-            itemsHtml = `<div style="font-size:13px; color:#444;">• ${order.items || 'Items list'}</div>`;
-          }
-
-          html += `
-            <div class="order-card-box" id="order-${order.id}">
-              <div style="display:flex; justify-content:space-between; font-weight:bold; color:#0d47a1; margin-bottom:6px; font-size:14px;">
-                <span>👤 ${order.name} (${order.phone})</span>
-                <span style="font-size:11px; color:#666;">🕒 ${order.time}</span>
-              </div>
-              <div style="font-size:13px; color:#333; margin-bottom:6px;">📍 <b>Note:</b> ${order.address}</div>
-              <div style="margin-bottom:8px; background:#fff; padding:8px; border-radius:6px; border:1px solid #ffe082;">
-                ${itemsHtml}
-                <hr style="border:0; border-top:1px dashed #ccc; margin:6px 0;">
-                <div style="font-size:12px; color:#555;">Subtotal (Without GST): ₹${order.basicTotal || 0}</div>
-                <div style="font-size:12px; color:#555;">CGST (9%): ₹${order.cgst || 0}</div>
-                <div style="font-size:12px; color:#555;">SGST (9%): ₹${order.sgst || 0}</div>
-                <div style="margin-top:4px; font-weight:bold; color:#2e7d32; font-size:13px; text-align:right;">Grand Total: ₹${order.grandTotal || 0}</div>
-              </div>
-              <div style="display: flex; gap: 8px;">
-                <button class="btn" style="background:#25D366; font-size:12px; padding:7px; flex: 1;" onclick='sendQuotationToCustomer(${order.id})'>📲 Send Return Quotation to Customer</button>
-                <button class="btn" style="background:#d32f2f; font-size:12px; padding:7px; width: auto;" onclick="deleteCloudOrder(event, ${order.id})">❌ Delete</button>
-              </div>
-            </div>
-          `;
-        });
-        window.currentOrdersList = orders;
-        body.innerHTML = html;
-        showToast("Orders refreshed successfully!");
-      } catch (err) {
-        console.error('Error fetching orders:', err);
-        body.innerHTML = '<p style="color:red; text-align:center; margin-top:50px;">Failed to load orders from cloud. Check API Key and Bin ID.</p>';
-      }
-    }
-
-    async function deleteCloudOrder(event, orderId) {
-      if(event) event.stopPropagation();
-      if(!confirm("Are you sure you want to delete this order?")) return;
-
-      try {
-        showToast("⏳ Deleting order...");
-        const res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`, {
-          headers: { 'X-Master-Key': MASTER_KEY }
-        });
-        const data = await res.json();
-        let orders = data.record || [];
-
-        orders = orders.filter(o => Number(o.id) !== Number(orderId));
-
-        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Master-Key': MASTER_KEY
-          },
-          body: JSON.stringify(orders)
-        });
-
-        showToast("🗑️ Order Deleted Successfully!");
-        fetchCloudOrders();
-      } catch (err) {
-        console.error('Delete Error:', err);
-        alert("Failed to delete order from cloud.");
-      }
-    }
-
-    // Admin returns Quotation
-    function sendQuotationToCustomer(orderId) {
-      const orders = window.currentOrdersList || [];
-      const order = orders.find(o => Number(o.id) === Number(orderId));
-      if(!order) {
-        alert("Order details not found!");
-        return;
-      }
-
-      let msg = "🛒 *QUOTATION - SECURE ELECTRO CONTROLS*\n";
-      msg += "📍 *Sirsi (581401) | Ph: 7892369689*\n";
-      msg += "-----------------------------------\n";
-      msg += "👤 *Customer Name:* " + order.name + "\n";
-      msg += "📞 *Mobile Number:* " + order.phone + "\n";
-      msg += "🕒 *Date:* " + order.time + "\n";
-      msg += "-----------------------------------\n\n";
-      
-      msg += "*ITEMIZED QUOTATION LIST:*\n\n";
-
-      if (order.itemsList && Array.isArray(order.itemsList)) {
-        order.itemsList.forEach((it, idx) => {
-          msg += `${idx + 1}. *${it.name}*\n`;
-          msg += `   ${it.qty} x ₹${it.rate} = ₹${it.total}/-\n`;
-          msg += "-----------------------------------\n";
-        });
-      }
-
-      msg += "📦 *Subtotal (Excl. GST):* ₹" + (order.basicTotal || 0) + "/-\n";
-      msg += "➕ *CGST (9%):* ₹" + (order.cgst || 0) + "/-\n";
-      msg += "➕ *SGST (9%):* ₹" + (order.sgst || 0) + "/-\n";
-      msg += "-----------------------------------\n";
-      msg += "💰 *GRAND TOTAL:* ₹" + (order.grandTotal || 0) + "/-\n";
-      msg += "*(Inclusive of all taxes)*\n\n";
-      msg += "Thank you for choosing Secure Electro Controls!";
-
-      const url = "https://wa.me/" + order.phone + "?text=" + encodeURIComponent(msg);
-      window.open(url, '_blank');
-    }
-
-    function showToast(txt) {
-      const t = document.getElementById('toast');
-      t.innerText = txt;
-      t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 1500);
-    }
-  </script>
-</body>
-</html>
+      let
