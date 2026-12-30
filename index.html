@@ -87,7 +87,7 @@
   <header>
     <div class="brand-title">
       <h1>Secure Electro Controls</h1>
-      <p>Smart Electricals & Automation | Sirsi (581340)</p>
+      <p>Smart Electricals & Automation | Sirsi (581401)</p>
     </div>
     <button class="action-btn" onclick="toggleCartModal()">
       List <span class="badge-count" id="headerCount">0</span>
@@ -202,7 +202,7 @@
       const num = Number(price);
       if (!price && price !== 0) return "Price on Request";
       if (Number.isNaN(num) || num <= 0) return "Price on Request";
-      return Number.isInteger(num) ? `₹${num.toLocaleString("en-IN")}` : formatINR(num);
+      return Number.isInteger(num) ? `₹${num.toLocaleString("en-IN")}` : formatINR();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
