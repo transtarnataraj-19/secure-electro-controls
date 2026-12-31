@@ -17,6 +17,7 @@ Email: <a style="color:#fff;overflow-wrap:anywhere" href="mailto:secure.electro.
 For more details, visit our shop or message us on WhatsApp.<br>
 <small>&copy; Secure Electro Controls. All rights reserved.</small>
 </footer>
+<div id="toast" role="status" hidden style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1b7f3b;color:#fff;padding:10px 18px;border-radius:24px;font-weight:600;width:max-content;max-width:90%;text-align:center;z-index:10;pointer-events:none"></div>
 <dialog id="dlg">
 <div class="row"><b>Requirement list</b><button id="close">Close</button></div>
 <div id="list"></div>
@@ -47,6 +48,11 @@ $("grid").onclick = e => {
   if (!p) return;
   cart[p.id] ??= { id: p.id, name: p.name, qty: 0 };
   cart[p.id].qty++; renderCart();
+  const t = $("toast");
+  t.textContent = `✓ Item added: ${p.name}`;
+  t.hidden = false;
+  clearTimeout(t.timer);
+  t.timer = setTimeout(() => t.hidden = true, 1000);
 };
 $("list").onclick = e => {
   const { id, q } = e.target.dataset;
