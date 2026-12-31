@@ -258,7 +258,7 @@
 
         location.href = wa(
           phone,
-          `*QUOTATION - ${SHOP.name}*\n${SHOP.city} | Ph: ${SHOP.phone.slice(2)}\n\nCustomer: ${o.name}\n\n\`\`\`\n${table}\n\`\`\`\n*Grand total: ₹${(sub + 2 * tax).toFixed(2)}*\n\nThank you!`,
+          `*QUOTATION - ${SHOP.name}*\n${SHOP.city} | Ph: ${SHOP.phone.slice(2)}\n\nCustomer: ${o.name}\n\n\`\`\`\n${table}\n\`\`\`\n*Grand total: ₹${Number((sub + 2 * tax).toFixed(2))}*\n\nThank you!`,
         );
       };
     </script>
