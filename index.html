@@ -1,79 +1,216 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Secure Electro Controls - Catalog</title><link rel="stylesheet" href="style.css"></head><body>
-<header><h1>Secure Electro Controls<small>Electricals and Electronics &amp; Industrial Automation, Sirsi 581401</small></h1><button class="orange" id="open">My list (0)</button></header>
-<main>
-<input id="search" placeholder="Search items by name">
-<select id="cat"><option value="">All categories</option></select>
-<div class="grid" id="grid">Loading products...</div>
-<p><button class="green" id="share">Share catalog on WhatsApp</button></p>
-</main>
-<footer style="text-align:center;padding:24px 16px;background:#0d47a1;color:#fff;line-height:1.8;margin-top:24px">
-<strong style="font-size:18px">Secure Electro Controls</strong><br>
-Electricals and Electronics &amp; Industrial Automation, Sirsi - 581401<br>
-For any support or enquiry, please contact us.<br>
-Phone / WhatsApp: <a style="color:#fff" href="tel:+917892369689">+91 78923 69689</a><br>
-Email: <a style="color:#fff;overflow-wrap:anywhere" href="mailto:secure.electro.controls@gmail.com">secure.electro.controls@gmail.com</a><br>
-For more details, visit our shop or message us on WhatsApp.<br>
-<small>&copy; Secure Electro Controls. All rights reserved.</small>
-</footer>
-<div id="toast" role="status" hidden style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1b7f3b;color:#fff;padding:10px 18px;border-radius:24px;font-weight:600;width:max-content;max-width:90%;text-align:center;z-index:10;pointer-events:none"></div>
-<dialog id="dlg">
-<div class="row"><b>Requirement list</b><button id="close">Close</button></div>
-<div id="list"></div>
-<form id="form">
-<input id="name" placeholder="Your name" required maxlength="90">
-<input id="phone" type="tel" placeholder="Mobile number" required pattern="[0-9+ ]{10,15}">
-<textarea id="address" placeholder="Address / note" required maxlength="450"></textarea>
-<button class="green" id="send">Send to shop on WhatsApp</button>
-</form></dialog>
-<script type="module">
-import { db, SHOP, CATS, $, esc, wa } from "./config.js";
-import { collection, getDocs, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-let products = [], cart = {};
-CATS.forEach(c => $("cat").add(new Option(c, c)));
-function render() {
-  const q = $("search").value.toLowerCase(), c = $("cat").value;
-  const f = products.filter(p => p.name.toLowerCase().includes(q) && (!c || p.category === c));
-  $("grid").innerHTML = f.map(p => `<div class="box">${p.img ? `<img src="${esc(p.img)}" alt="">` : ""}<b>${esc(p.name)}</b><small>${esc(p.category)}</small><button data-add="${esc(p.id)}">Add to list</button></div>`).join("") || "No items found.";
-}
-function renderCart() {
-  const items = Object.values(cart);
-  $("open").textContent = `My list (${items.reduce((s, i) => s + i.qty, 0)})`;
-  $("list").innerHTML = items.map(i => `<div class="row"><span>${esc(i.name)}</span><span><button data-q="-1" data-id="${esc(i.id)}">-</button> ${i.qty} <button data-q="1" data-id="${esc(i.id)}">+</button></span></div>`).join("") || "<p>Your list is empty. Add items from the catalog.</p>";
-  $("form").hidden = !items.length;
-}
-$("grid").onclick = e => {
-  const p = products.find(p => p.id === e.target.dataset.add);
-  if (!p) return;
-  cart[p.id] ??= { id: p.id, name: p.name, qty: 0 };
-  cart[p.id].qty++; renderCart();
-  const t = $("toast");
-  t.textContent = `✓ Item added: ${p.name}`;
-  t.hidden = false;
-  clearTimeout(t.timer);
-  t.timer = setTimeout(() => t.hidden = true, 1000);
-};
-$("list").onclick = e => {
-  const { id, q } = e.target.dataset;
-  if (!q) return;
-  cart[id].qty += +q; if (cart[id].qty < 1) delete cart[id];
-  renderCart();
-};
-$("search").oninput = $("cat").onchange = render;
-$("open").onclick = () => { renderCart(); $("dlg").showModal(); };
-$("close").onclick = () => $("dlg").close();
-$("share").onclick = () => location.href = `https://wa.me/?text=${encodeURIComponent(SHOP.name + " catalog: " + location.href)}`;
-$("form").onsubmit = async e => {
-  e.preventDefault();
-  $("send").disabled = true;
-  const o = { name: $("name").value.trim(), phone: $("phone").value.trim(), address: $("address").value.trim(), items: Object.values(cart) };
-  try { await addDoc(collection(db, "orders"), { ...o, createdAt: serverTimestamp() }); }
-  catch (err) { alert("The list could not be saved online. Please send the WhatsApp message so the shop receives it."); }
-  const msg = `*New requirement*\nName: ${o.name}\nMobile: ${o.phone}\nAddress: ${o.address} ${o.items.map((i, n) => `${n + 1}. ${i.name} - Qty ${i.qty}`).join("\n")}\n\nPlease send the quotation.`;
-  cart = {}; renderCart(); $("dlg").close(); $("send").disabled = false;
-  location.href = wa(SHOP.phone, msg);
-};
-getDocs(collection(db, "products")).then(s => { products = s.docs.map(d => ({ ...d.data(), id: d.id })); render(); })
-  .catch(() => $("grid").textContent = "Products could not be loaded. Check your internet and reload.");
-</script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Secure Electro Controls - Catalog</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>
+        Secure Electro Controls<small
+          >Electricals and Electronics &amp; Industrial Automation, Sirsi
+          581401</small
+        >
+      </h1>
+      <button class="orange" id="open">My list (0)</button>
+    </header>
+    <main>
+      <input id="search" placeholder="Search items by name" />
+      <select id="cat">
+        <option value="">All categories</option>
+      </select>
+      <div class="grid" id="grid">Loading products...</div>
+      <p><button class="green" id="share">Share catalog on WhatsApp</button></p>
+    </main>
+    <footer
+      style="
+        text-align: center;
+        padding: 24px 16px;
+        background: #0d47a1;
+        color: #fff;
+        line-height: 1.8;
+        margin-top: 24px;
+      "
+    >
+      <strong style="font-size: 18px">Secure Electro Controls</strong><br />
+      Electricals and Electronics &amp; Industrial Automation, Sirsi - 581401<br />
+      For any support or enquiry, please contact us.<br />
+      Phone / WhatsApp:
+      <a style="color: #fff" href="tel:+917892369689">+91 78923 69689</a><br />
+      Email:
+      <a
+        style="color: #fff; overflow-wrap: anywhere"
+        href="mailto:secure.electro.controls@gmail.com"
+        >secure.electro.controls@gmail.com</a
+      ><br />
+      For more details, visit our shop or message us on WhatsApp.<br />
+      <small>&copy; Secure Electro Controls. All rights reserved.</small>
+    </footer>
+    <div
+      id="toast"
+      role="status"
+      hidden
+      style="
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #1b7f3b;
+        color: #fff;
+        padding: 10px 18px;
+        border-radius: 24px;
+        font-weight: 600;
+        width: max-content;
+        max-width: 90%;
+        text-align: center;
+        z-index: 10;
+        pointer-events: none;
+      "
+    ></div>
+    <dialog id="dlg">
+      <div class="row">
+        <b>Requirement list</b><button id="close">Close</button>
+      </div>
+      <div id="list"></div>
+      <form id="form">
+        <input id="name" placeholder="Your name" required maxlength="90" />
+        <input
+          id="phone"
+          type="tel"
+          placeholder="Mobile number"
+          required
+          pattern="[0-9+ ]{10,15}"
+        />
+        <textarea
+          id="address"
+          placeholder="Address / note"
+          required
+          maxlength="450"
+        ></textarea>
+        <button class="green" id="send">Send to shop on WhatsApp</button>
+      </form>
+    </dialog>
+    <script type="module">
+      import { db, SHOP, CATS, $, esc, wa } from "./config.js";
+      import {
+        collection,
+        getDocs,
+        addDoc,
+        serverTimestamp,
+      } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+      let products = [],
+        cart = {};
+      CATS.forEach((c) => $("cat").add(new Option(c, c)));
+      function render() {
+        const q = $("search").value.toLowerCase(),
+          c = $("cat").value;
+        const f = products.filter(
+          (p) => p.name.toLowerCase().includes(q) && (!c || p.category === c),
+        );
+        $("grid").innerHTML =
+          f
+            .map(
+              (p) =>
+                `<div class="box">${p.img ? `<img src="${esc(p.img)}" alt="">` : ""}<b>${esc(p.name)}</b><small>${esc(p.category)}</small><button data-add="${esc(p.id)}">Add to list</button></div>`,
+            )
+            .join("") || "No items found.";
+      }
+      function renderCart() {
+        const items = Object.values(cart);
+        $("open").textContent =
+          `My list (${items.reduce((s, i) => s + i.qty, 0)})`;
+        $("list").innerHTML =
+          items
+            .map(
+              (i) =>
+                `<div class="row"><span>${esc(i.name)}</span><span><button data-q="-1" data-id="${esc(i.id)}">-</button> ${i.qty} <button data-q="1" data-id="${esc(i.id)}">+</button></span></div>`,
+            )
+            .join("") ||
+          "<p>Your list is empty. Add items from the catalog.</p>";
+        $("form").hidden = !items.length;
+      }
+      $("grid").onclick = (e) => {
+        const p = products.find((p) => p.id === e.target.dataset.add);
+        if (!p) return;
+        cart[p.id] ??= { id: p.id, name: p.name, qty: 0 };
+        cart[p.id].qty++;
+        renderCart();
+        const t = $("toast");
+        t.textContent = `✓ Item added: ${p.name}`;
+        t.hidden = false;
+        clearTimeout(t.timer);
+        t.timer = setTimeout(() => (t.hidden = true), 1000);
+      };
+      $("list").onclick = (e) => {
+        const { id, q } = e.target.dataset;
+        if (!q) return;
+        cart[id].qty += +q;
+        if (cart[id].qty < 1) delete cart[id];
+        renderCart();
+      };
+      $("search").oninput = $("cat").onchange = render;
+      $("open").onclick = () => {
+        renderCart();
+        $("dlg").showModal();
+      };
+      $("close").onclick = () => $("dlg").close();
+      $("share").onclick = () =>
+        (location.href = `https://wa.me/?text=${encodeURIComponent(SHOP.name + " catalog: " + location.href)}`);
+      $("form").onsubmit = async (e) => {
+        e.preventDefault();
+        $("send").disabled = true;
+        const o = {
+          name: $("name").value.trim(),
+          phone: $("phone").value.trim(),
+          address: $("address").value.trim(),
+          items: Object.values(cart),
+        };
+        try {
+          await addDoc(collection(db, "orders"), {
+            ...o,
+            createdAt: serverTimestamp(),
+          });
+        } catch (err) {
+          alert(
+            "The list could not be saved online. Please send the WhatsApp message so the shop receives it.",
+          );
+        }
+
+        const W = 18; // width of the Item column
+        const wrap = new RegExp(`\\S.{0,${W - 1}}(?=\\s|$)|\\S{1,${W}}`, "g");
+
+        const header = `${"No".padEnd(3)} ${"Item".padEnd(W)} ${"Qty".padStart(3)}`;
+        const rows = o.items.flatMap((i, n) =>
+          (String(i.name).match(wrap) || [""]).map(
+            (part, k) =>
+              `${String(k ? "" : n + 1).padEnd(3)} ${part.padEnd(W)} ${String(k ? "" : i.qty).padStart(3)}`,
+          ),
+        );
+        const table = ["```", header, "-".repeat(W + 8), ...rows, "```"].join(
+          "\n",
+        );
+
+        const msg = `*New requirement*\nName: ${o.name}\nMobile: ${o.phone}\nAddress: ${o.address}\n\n${table}\n\nPlease send the quotation.`;
+
+        // const msg = `*New requirement*\nName: ${o.name}\nMobile: ${o.phone}\nAddress: ${o.address} ${o.items.map((i, n) => `${n + 1}. ${i.name} - Qty ${i.qty}`).join("\n")}\n\nPlease send the quotation.`;
+        cart = {};
+        renderCart();
+        $("dlg").close();
+        $("send").disabled = false;
+        location.href = wa(SHOP.phone, msg);
+      };
+      getDocs(collection(db, "products"))
+        .then((s) => {
+          products = s.docs.map((d) => ({ ...d.data(), id: d.id }));
+          render();
+        })
+        .catch(
+          () =>
+            ($("grid").textContent =
+              "Products could not be loaded. Check your internet and reload."),
+        );
+    </script>
+  </body>
+</html>
