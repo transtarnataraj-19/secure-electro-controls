@@ -242,16 +242,14 @@
         const table = [
           row("Item", "Qty", "Rate", "Amount"),
           "-".repeat(W),
-          ...o.items.map((i) => {
-            const qty = Number(i.qty); // your quantity field
-            const price = Number(i.price); // your price field, e.g. i.rate
-            return row(
-              String(i.name),
-              String(qty),
-              price.toFixed(2),
-              (qty * price).toFixed(2),
-            );
-          }),
+          ...o.items.map((i, n) =>
+            row(
+              i.name,
+              String(i.qty),
+              rates[n].toFixed(2),
+              (i.qty * rates[n].toFixed(2)).toFixed(2),
+            ),
+          ),
           "-".repeat(W),
           totalRow("Subtotal", sub),
           totalRow("CGST 9%", tax),
