@@ -70,7 +70,7 @@ $("form").onsubmit = async e => {
   const o = { name: $("name").value.trim(), phone: $("phone").value.trim(), address: $("address").value.trim(), items: Object.values(cart) };
   try { await addDoc(collection(db, "orders"), { ...o, createdAt: serverTimestamp() }); }
   catch (err) { alert("The list could not be saved online. Please send the WhatsApp message so the shop receives it."); }
-  const msg = `*New requirement*\nName: ${o.name}\nMobile: ${o.phone}\nAddress: ${o.address}\n\n${o.items.map((i, n) => `${n + 1}. ${i.name} - Qty ${i.qty}`).join("\n")}\n\nPlease send the quotation.`;
+  const msg = `*New requirement*\nName: ${o.name}\nMobile: ${o.phone}\nAddress: ${o.address} ${o.items.map((i, n) => `${n + 1}. ${i.name} - Qty ${i.qty}`).join("\n")}\n\nPlease send the quotation.`;
   cart = {}; renderCart(); $("dlg").close(); $("send").disabled = false;
   location.href = wa(SHOP.phone, msg);
 };
