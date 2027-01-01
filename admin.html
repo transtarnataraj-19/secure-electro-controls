@@ -1,266 +1,136 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="robots" content="noindex" />
-    <title>Admin - Secure Electro Controls</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <header>
-      <h1>Admin</h1>
-      <button class="red" id="out" hidden>Log out</button>
-    </header>
-    <main>
-      <form id="login" class="box">
-        <input id="email" type="email" placeholder="Email" required /><input
-          id="pass"
-          type="password"
-          placeholder="Password"
-          required
-        /><button>Log in</button>
-      </form>
-      <div id="panel" hidden>
-        <form id="form" class="box">
-          <b id="title">Add item</b>
-          <input id="name" placeholder="Item name" required />
-          <select id="cat"></select>
-          <input
-            id="price"
-            type="number"
-            min="0"
-            step="0.01"
-            placeholder="Price without GST (₹)"
-          />
-          <label>Photo<input id="photo" type="file" accept="image/*" /></label>
-          <button id="save">Save item</button>
-          <button type="reset">Clear</button>
-        </form>
-        <h3>Orders</h3>
-        <div id="orders"></div>
-        <h3>Items</h3>
-        <label
-          >Import old products.json<input
-            id="import"
-            type="file"
-            accept=".json"
-        /></label>
-        <div class="grid" id="items"></div>
-      </div>
-    </main>
-    <script type="module">
-      import { app, db, SHOP, CATS, $, esc, wa } from "./config.js";
-      import {
-        getAuth,
-        signInWithEmailAndPassword,
-        signOut,
-        onAuthStateChanged,
-      } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-      import {
-        collection,
-        doc,
-        getDocs,
-        setDoc,
-        deleteDoc,
-        onSnapshot,
-        query,
-        orderBy,
-      } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-      const auth = getAuth(app);
-      let products = [],
-        prices = {},
-        orders = [],
-        editing = null,
-        stop;
-      CATS.forEach((c) => $("cat").add(new Option(c, c)));
-      const fail = (e) => alert("Not saved: " + e.message);
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" /><title>Admin | Secure Electro Controls</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header><div><h1>Secure Electro Controls — Admin</h1><small>Products, customer requirements and quotations</small></div><button class="red" id="out" type="button" hidden>Log out</button></header>
+<main>
+  <section id="securityNotice" class="notice warning"><b>Security setup required before launch</b><p>This page uses Firebase sign-in, but the browser code alone cannot determine who is an administrator. Apply the Firestore security rules supplied in README.md and restrict admin access before using real customer data.</p></section>
+  <form id="login" class="box form-stack"><h2>Admin sign in</h2><input id="email" type="email" placeholder="Admin email" autocomplete="username" required /><input id="pass" type="password" placeholder="Password" autocomplete="current-password" required /><button type="submit">Log in</button><p id="loginError" class="error" role="alert"></p></form>
+  <div id="panel" hidden>
+    <section class="box"><h2>Add / Edit Product</h2><form id="productForm" class="form-stack">
+      <input id="name" placeholder="Product name" required maxlength="160" />
+      <select id="cat" required></select>
+      <input id="price" type="number" min="0" step="0.01" placeholder="Internal base rate (₹), optional" />
+      <label>Product photo <input id="photo" type="file" accept="image/*" /></label>
+      <div class="row"><button id="save" type="submit">Save product</button><button type="reset">Clear</button></div>
+    </form></section>
+    <section><div class="section-heading"><h2>Customer Requirements</h2><button id="refresh" type="button">Refresh</button></div><div id="orders">Loading…</div></section>
+    <section><h2>Product Catalogue</h2><label>Import products.json <input id="import" type="file" accept=".json,application/json" /></label><p class="muted">Import updates matching product IDs and keeps existing IDs. The JSON file's original price values are imported as internal rates only; customers do not see them.</p><div class="grid" id="items"></div></section>
+    <section><h2>Recent Quotations</h2><div id="quotes">No quotations loaded.</div></section>
+  </div>
+</main>
+<script type="module">
+  import { app, db, SHOP, CATS, $, esc, wa } from "./config.js";
+  import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { collection, doc, getDocs, setDoc, deleteDoc, onSnapshot, query, orderBy, addDoc, serverTimestamp, writeBatch, updateDoc, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  const auth = getAuth(app);
+  let products = [], prices = {}, orders = [], editing = null, stopOrders = null, stopQuotes = null;
+  CATS.forEach(c => $("cat").add(new Option(c, c))); $("cat").add(new Option("Select category", ""), 0); $("cat").value = "";
+  const fail = err => { console.error(err); alert("Action failed: " + (err?.message || "Please try again.")); };
+  const money = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const safeItems = o => Array.isArray(o.items) ? o.items : [];
 
-      $("login").onsubmit = (e) => {
-        e.preventDefault();
-        signInWithEmailAndPassword(
-          auth,
-          $("email").value,
-          $("pass").value,
-        ).catch(() => alert("Wrong email or password."));
-      };
-      $("out").onclick = () => signOut(auth);
-      onAuthStateChanged(auth, async (user) => {
-        $("login").hidden = !!user;
-        $("panel").hidden = $("out").hidden = !user;
-        stop?.();
-        if (!user) return;
-        await load().catch(fail);
-        stop = onSnapshot(
-          query(collection(db, "orders"), orderBy("createdAt", "desc")),
-          (s) => {
-            orders = s.docs.map((d) => ({ ...d.data(), id: d.id }));
-            showOrders();
-          },
-          fail,
-        );
-      });
-      async function load() {
-        const [p, r] = await Promise.all([
-          getDocs(collection(db, "products")),
-          getDocs(collection(db, "prices")),
-        ]);
-        products = p.docs.map((d) => ({ ...d.data(), id: d.id }));
-        prices = Object.fromEntries(r.docs.map((d) => [d.id, d.data().price]));
-        $("items").innerHTML =
-          products
-            .map(
-              (p) =>
-                `<div class="box">${p.img ? `<img src="${esc(p.img)}" alt="">` : ""}<b>${esc(p.name)}</b><span>₹${prices[p.id] ?? "-"}</span><button data-edit="${esc(p.id)}">Edit</button><button class="red" data-del="${esc(p.id)}">Delete</button></div>`,
-            )
-            .join("") || "No items yet. Add your first item above.";
+  $("login").addEventListener("submit", async e => { e.preventDefault(); $("loginError").textContent = ""; try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value); } catch { $("loginError").textContent = "Sign-in failed. Check your email and password."; } });
+  $("out").addEventListener("click", () => signOut(auth));
+  onAuthStateChanged(auth, async user => {
+    $("login").hidden = !!user; $("panel").hidden = !user; $("out").hidden = !user;
+    stopOrders?.(); stopQuotes?.(); if (!user) return;
+    try { await loadProducts(); } catch (e) { fail(e); }
+    stopOrders = onSnapshot(query(collection(db,"orders"), orderBy("createdAt","desc")), snap => { orders = snap.docs.map(d => ({...d.data(), id:d.id})); renderOrders(); }, fail);
+    stopQuotes = onSnapshot(query(collection(db,"quotations"), orderBy("createdAt","desc"), limit(30)), renderQuotes, err => { console.warn("Quotation history unavailable", err); $("quotes").textContent = "Quotation history unavailable. Check Firestore rules."; });
+  });
+
+  async function loadProducts() {
+    const [p, r] = await Promise.all([getDocs(collection(db,"products")), getDocs(collection(db,"prices"))]);
+    products = p.docs.map(d => ({...d.data(), id:d.id}));
+    prices = Object.fromEntries(r.docs.map(d => [d.id, d.data().price]));
+    renderProducts();
+  }
+  function renderProducts() {
+    $("items").innerHTML = products.map(p => `<article class="box product-card">${p.img ? `<img loading="lazy" src="${esc(p.img)}" alt="${esc(p.name)}" onerror="this.hidden=true">` : ""}<b>${esc(p.name)}</b><small>${esc(p.category || "Uncategorised")}</small><span>Internal rate: ${prices[p.id] === undefined ? "Not set" : "₹" + money(prices[p.id])}</span><div class="row"><button type="button" data-edit="${esc(p.id)}">Edit</button><button class="red" type="button" data-del="${esc(p.id)}">Delete</button></div></article>`).join("") || "No products yet.";
+  }
+  async function shrink(file) {
+    if (!file.type.startsWith("image/")) throw new Error("Please select an image file.");
+    const bitmap = await createImageBitmap(file), scale = Math.min(1, 1000 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.drawImage(bitmap,0,0,canvas.width,canvas.height); bitmap.close();
+    return canvas.toDataURL("image/jpeg", 0.78);
+  }
+  $("productForm").addEventListener("submit", async e => {
+    e.preventDefault(); const button = $("save"); button.disabled = true;
+    try {
+      const id = editing?.id || String(Date.now()), file = $("photo").files[0];
+      const product = { name: $("name").value.trim(), category: $("cat").value, img: file ? await shrink(file) : (editing?.img || "") };
+      const batch = writeBatch(db); batch.set(doc(db,"products",id), product);
+      const rawPrice = $("price").value;
+      if (rawPrice !== "") batch.set(doc(db,"prices",id), { price: Number(rawPrice) });
+      else if (!editing) batch.delete(doc(db,"prices",id));
+      await batch.commit(); $("productForm").reset(); editing = null; $("save").textContent = "Save product"; await loadProducts();
+    } catch (err) { fail(err); } finally { button.disabled = false; }
+  });
+  $("productForm").addEventListener("reset", () => { editing = null; $("save").textContent = "Save product"; });
+  $("items").addEventListener("click", async e => {
+    const id = e.target.dataset.edit || e.target.dataset.del; if (!id) return;
+    if (e.target.dataset.edit) { editing = products.find(p => p.id === id); $("name").value = editing.name || ""; $("cat").value = editing.category || ""; $("price").value = prices[id] ?? ""; $("save").textContent = "Update product"; $("productForm").scrollIntoView({behavior:"smooth"}); }
+    if (e.target.dataset.del && confirm("Delete this product and its internal rate?")) { try { const batch = writeBatch(db); batch.delete(doc(db,"products",id)); batch.delete(doc(db,"prices",id)); await batch.commit(); await loadProducts(); } catch (err) { fail(err); } }
+  });
+
+  $("import").addEventListener("change", async e => {
+    const file = e.target.files?.[0]; if (!file) return;
+    try {
+      const list = JSON.parse(await file.text()); if (!Array.isArray(list)) throw new Error("JSON must contain an array of products.");
+      const valid = list.filter(p => p && p.id !== undefined && String(p.name || "").trim());
+      if (!valid.length) throw new Error("No valid products found. Each product needs an id and name.");
+      // Firestore batches are limited to 500 writes; split safely and include zero rates.
+      for (let start = 0; start < valid.length; start += 200) {
+        const batch = writeBatch(db);
+        for (const p of valid.slice(start,start+200)) {
+          const id = String(p.id); batch.set(doc(db,"products",id), { name:String(p.name).trim(), category:String(p.category || ""), img:String(p.img || "") });
+          if (p.price !== undefined && p.price !== null && p.price !== "" && Number.isFinite(Number(p.price))) batch.set(doc(db,"prices",id), {price:Number(p.price)});
+        }
+        await batch.commit();
       }
-      // Shrinks photos so they fit in the free database
-      async function shrink(file) {
-        const img = await createImageBitmap(file),
-          k = Math.min(1, 500 / Math.max(img.width, img.height));
-        const c = document.createElement("canvas");
-        c.width = img.width * k;
-        c.height = img.height * k;
-        const x = c.getContext("2d");
-        x.fillStyle = "#fff";
-        x.fillRect(0, 0, c.width, c.height);
-        x.drawImage(img, 0, 0, c.width, c.height);
-        return c.toDataURL("image/jpeg", 0.7);
-      }
-      $("form").onsubmit = async (e) => {
-        e.preventDefault();
-        $("save").disabled = true;
-        try {
-          const id = editing?.id ?? String(Date.now()),
-            file = $("photo").files[0];
-          await setDoc(doc(db, "products", id), {
-            name: $("name").value.trim(),
-            category: $("cat").value,
-            img: file ? await shrink(file) : (editing?.img ?? ""),
-          });
-          await setDoc(doc(db, "prices", id), { price: +$("price").value });
-          $("form").reset();
-          await load();
-        } catch (err) {
-          fail(err);
-        }
-        $("save").disabled = false;
-      };
-      $("form").onreset = () => {
-        editing = null;
-        $("title").textContent = "Add item";
-      };
-      $("items").onclick = async (e) => {
-        const { edit, del } = e.target.dataset;
-        if (edit) {
-          $("form").reset();
-          editing = products.find((p) => p.id === edit);
-          $("title").textContent = "Edit item";
-          $("name").value = editing.name;
-          $("cat").value = editing.category;
-          $("price").value = prices[edit] ?? "";
-          $("form").scrollIntoView();
-        }
-        if (del && confirm("Delete this item?")) {
-          try {
-            await deleteDoc(doc(db, "products", del));
-            await deleteDoc(doc(db, "prices", del));
-            await load();
-          } catch (err) {
-            fail(err);
-          }
-        }
-      };
-      $("import").onchange = async (e) => {
-        try {
-          const list = JSON.parse(await e.target.files[0].text());
-          for (const p of list) {
-            await setDoc(doc(db, "products", String(p.id)), {
-              name: p.name,
-              category: p.category || "",
-              img: p.img || "",
-            });
-            if (p.price)
-              await setDoc(doc(db, "prices", String(p.id)), {
-                price: +p.price,
-              });
-          }
-          await load();
-          alert(list.length + " items imported.");
-        } catch (err) {
-          fail(err);
-        }
-      };
-      function showOrders() {
-        $("orders").innerHTML =
-          orders
-            .map(
-              (
-                o,
-              ) => `<div class="box" data-order="${esc(o.id)}"><b>${esc(o.name)} (${esc(o.phone)})</b><div>${esc(o.address)}</div><small>${o.createdAt?.toDate().toLocaleString("en-IN") ?? ""}</small>
-  ${o.items.map((i) => `<div class="row"><span>${esc(i.name)} × ${esc(i.qty)}</span><input type="number" min="0" step="0.01" placeholder="Rate ₹" value="${prices[i.id] || ""}"></div>`).join("")}
-  <div class="row"><button class="green" data-act="send">Send quotation</button><button class="red" data-act="del">Delete</button></div></div>`,
-            )
-            .join("") || "No orders yet.";
-      }
-      $("orders").onclick = async (e) => {
-        const act = e.target.dataset.act;
-        if (!act) return;
-        const card = e.target.closest("[data-order]"),
-          o = orders.find((o) => o.id === card.dataset.order);
-        if (act === "del") {
-          if (confirm("Delete this order?"))
-            deleteDoc(doc(db, "orders", o.id)).catch(fail);
-          return;
-        }
-        const rates = [...card.querySelectorAll("input")].map((i) => +i.value);
-        if (rates.some((r) => !r)) return alert("Enter a rate for every item.");
-        let sub = 0;
-        const lines = o.items.map((i, n) => {
-          const t = rates[n] * i.qty;
-          sub += t;
-          return `${n + 1}. ${i.name}\n   ${i.qty} x ₹${rates[n]} = ₹${t.toFixed(2)}`;
-        });
-        // const tax = sub * 0.09;
-        let phone = o.phone.replace(/\D/g, "").replace(/^0/, "");
-        if (phone.length === 10) phone = "91" + phone;
-        // location.href = wa(
-        //   phone,
-        //   `*QUOTATION - ${SHOP.name}*\n${SHOP.city} | Ph: ${SHOP.phone.slice(2)}\n\nCustomer: ${o.name}\n\n${lines.join("\n")} Subtotal: ₹${sub.toFixed(2)}\nCGST 9%: ₹${tax.toFixed(2)}\nSGST 9%: ₹${tax.toFixed(2)}\n*Grand total: ₹${(sub + 2 * tax).toFixed(2)}*\n\nThank you!`,
-        // );
+      await loadProducts(); alert(`${valid.length} products imported or updated.`);
+    } catch (err) { fail(err); } finally { e.target.value = ""; }
+  });
 
-        const W = 31;
-        const row = (item, qty, rate, amt) =>
-          item.slice(0, 10).padEnd(10) +
-          qty.padStart(4) +
-          rate.padStart(8) +
-          amt.padStart(9);
-        const totalRow = (label, value) =>
-          label.padEnd(20) + value.toFixed(2).padStart(11);
-
-        const table = [
-          row("Item", "Qty", "Rate", "Amount"),
-          "-".repeat(W),
-          ...o.items.map((i, n) =>
-            row(
-              i.name,
-              String(i.qty),
-              rates[n].toFixed(2),
-              (i.qty * rates[n].toFixed(2)).toFixed(2),
-            ),
-          ),
-          "-".repeat(W),
-          totalRow("Subtotal", sub),
-          // totalRow("CGST 9%", tax),
-          // totalRow("SGST 9%", tax),
-        ].join("\n");
-
-        location.href = wa(
-          phone,
-          `*QUOTATION - ${SHOP.name}*\n${SHOP.city} | Ph: ${SHOP.phone.slice(2)}\n\nCustomer: ${o.name}\n\n\`\`\`\n${table}\n\`\`\`\n*Grand total: ₹${sub.toFixed(2)}*\n\nThank you!`,
-        );
-      };
-    </script>
-  </body>
-</html>
+  function renderOrders() {
+    $("orders").innerHTML = orders.map(o => {
+      const items = safeItems(o);
+      return `<article class="box order-card" data-order="${esc(o.id)}"><div class="row"><b>${esc(o.name)} · ${esc(o.phone)}</b><span class="status">${esc(o.status || "New")}</span></div><p>${esc(o.address)}</p><small>Order ID: ${esc(o.id)} · ${o.createdAt?.toDate ? esc(o.createdAt.toDate().toLocaleString("en-IN")) : "Date pending"}</small><h3>Requested items</h3>${items.map(i => `<div class="row quote-line"><span>${esc(i.name)} × ${esc(i.qty)}</span><label>Rate ₹<input class="rate" type="number" min="0" step="0.01" value="${prices[i.id] ?? ""}" placeholder="Enter rate" /></label></div>`).join("") || `<p class="muted">No valid item list was stored for this order.</p>`}<div class="tax-grid"><label>CGST %<input class="cgst" type="number" min="0" max="100" step="0.01" value="0" /></label><label>SGST %<input class="sgst" type="number" min="0" max="100" step="0.01" value="0" /></label></div><p class="muted">Tax defaults to 0%. Enter applicable rates only after confirming the product tax treatment.</p><div class="row"><button class="green" type="button" data-act="quote" ${items.length ? "" : "disabled"}>Save &amp; send quotation</button><button type="button" data-act="status">Mark processing</button><button class="red" type="button" data-act="del">Delete order</button></div></article>`;
+    }).join("") || "No customer requirements yet.";
+  }
+  $("orders").addEventListener("click", async e => {
+    const act = e.target.dataset.act; if (!act) return;
+    const card = e.target.closest("[data-order]"); const order = orders.find(o => o.id === card?.dataset.order); if (!order) return;
+    try {
+      if (act === "del") { if (confirm("Delete this customer requirement?")) await deleteDoc(doc(db,"orders",order.id)); return; }
+      if (act === "status") { await updateDoc(doc(db,"orders",order.id), {status:"Processing", updatedAt:serverTimestamp()}); return; }
+      const items = safeItems(order), rates = [...card.querySelectorAll(".rate")].map(input => input.value.trim());
+      if (!items.length || rates.length !== items.length || rates.some(v => v === "" || !Number.isFinite(Number(v)) || Number(v) < 0)) { alert("Enter a valid rate (zero is allowed) for every item."); return; }
+      const cgstRate = Number(card.querySelector(".cgst").value || 0), sgstRate = Number(card.querySelector(".sgst").value || 0);
+      if (cgstRate < 0 || sgstRate < 0 || cgstRate > 100 || sgstRate > 100) { alert("Enter valid tax percentages between 0 and 100."); return; }
+      let subtotal = 0;
+      const lines = items.map((item,n) => { const rate = Number(rates[n]), amount = rate * Number(item.qty); subtotal += amount; return { productId:String(item.id || ""), name:String(item.name || "Item"), qty:Number(item.qty), rate, amount }; });
+      const cgst = subtotal * cgstRate / 100, sgst = subtotal * sgstRate / 100, total = subtotal + cgst + sgst;
+      const quoteRef = doc(collection(db,"quotations"));
+      const quote = { quotationNo: `SEC-${new Date().getFullYear()}-${quoteRef.id.slice(0,6).toUpperCase()}`, orderId:order.id, customer:{name:order.name || "",phone:order.phone || "",address:order.address || ""}, items:lines, subtotal, cgstRate, cgst, sgstRate, sgst, total, status:"Sent", createdAt:serverTimestamp() };
+      await setDoc(quoteRef, quote);
+      await updateDoc(doc(db,"orders",order.id), {status:"Quotation Sent", quotationId:quoteRef.id, updatedAt:serverTimestamp()});
+      const phone = String(order.phone || "").replace(/\D/g,"").replace(/^0/,"");
+      const detail = lines.map((i,n) => `${n+1}. ${i.name}\n   ${i.qty} × ₹${money(i.rate)} = ₹${money(i.amount)}`).join("\n");
+      const msg = `*QUOTATION — ${SHOP.name}*\nQuotation No: ${quote.quotationNo}\n${SHOP.city} | Ph: +91 78923 69689\n\nCustomer: ${order.name}\n\n${detail}\n\nSubtotal: ₹${money(subtotal)}\nCGST (${cgstRate}%): ₹${money(cgst)}\nSGST (${sgstRate}%): ₹${money(sgst)}\n*Grand Total: ₹${money(total)}*\n\nPlease contact us for confirmation. Thank you!`;
+      window.open(wa(phone,msg),"_blank","noopener");
+    } catch (err) { fail(err); }
+  });
+  function renderQuotes(snapshot) {
+    const list = snapshot.docs.map(d => ({...d.data(),id:d.id}));
+    $("quotes").innerHTML = list.map(q => `<article class="box"><b>${esc(q.quotationNo || q.id)}</b> — ${esc(q.customer?.name || "Customer")}<div>${esc(q.status || "Saved")} · ₹${money(q.total)}</div><small>Order: ${esc(q.orderId || "-")}</small></article>`).join("") || "No quotations yet.";
+  }
+  $("refresh").addEventListener("click", () => loadProducts().catch(fail));
+</script>
+</body></html>
